@@ -18,8 +18,31 @@ function adminRoute(): Plugin {
   };
 }
 
+/**
+ * Адрес, который попадает в мета-теги собранной страницы.
+ *
+ * `og:image` обязан быть абсолютным: краулер Telegram, Adsgram или поисковика
+ * не разбирает относительные пути от поддомена, и превью в чате выходит серым
+ * прямоугольником. Поэтому origin лежит в одном месте и подставляется на
+ * сборке: переезд на свой домен - это `APP_ORIGIN=https://play.example.com
+ * npm run build`, а не охота по строкам, где половина может остаться старой.
+ * Значение по умолчанию - текущий боевой адрес, чтобы сборка без переменной
+ * оставила в разметке рабочий URL, а не заглушку.
+ */
+const APP_ORIGIN = (process.env.APP_ORIGIN ?? 'https://chesstg.tgmg.workers.dev').replace(/\/+$/, '');
+
+/** Подставляет `{{APP_ORIGIN}}` в HTML-шаблонах (и на dev-сервере тоже). */
+function appOrigin(): Plugin {
+  return {
+    name: 'app-origin',
+    transformIndexHtml(html) {
+      return html.includes('{{APP_ORIGIN}}') ? html.replaceAll('{{APP_ORIGIN}}', APP_ORIGIN) : html;
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), adminRoute()],
+  plugins: [react(), adminRoute(), appOrigin()],
   server: {
     host: '0.0.0.0',
     port: 5173,
