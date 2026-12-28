@@ -30,6 +30,7 @@ curl -s https://chesstg.tgmg.workers.dev/api/health
 `warnings` - это и есть список того, что не настроено: `adsgram_block_missing`,
 `bot_token_missing`, `webhook_secret_missing`, `admin_secret_missing`,
 `session_secret_missing`, `webapp_url_origin_mismatch`, `webapp_on_workers_dev`,
+`webapp_url_foreign_answer`,
 `dev_mode`.
 
 ## 1. Выкат

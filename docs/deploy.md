@@ -277,9 +277,38 @@ Pages-проект, который висит на маршруте, - при э
 новым именем, а `webapp_url_origin_mismatch` в `warnings` означает, что домен уже
 принимает запросы, но переменная ещё старая.
 
+Самое полезное поле - `config.webappUrl`: именно из него строятся кнопки бота. Если
+оно указывает на имя, которое обслуживает не игра, игрок после «Играть» попадёт не
+в игру, а туда. Так что менять `WEBAPP_URL` нужно последним, когда имя проверено.
+
+Проверить имя до привязки, ничего не меняя:
+
+```
+curl -sSI https://game.<ваш-домен>/api/__ping | findstr /i "access-control HTTP/"
+```
+
+Заголовок `access-control-allow-origin: *` ставит наш воркер на всём, что начинается
+с `/api/`; у чужого приложения такого заголовка на служебном пути нет. Если его нет
+или в ответе чужой HTML - имя занято (обычно wildcard-записью `*` в DNS или маршрутом
+чужого проекта), и на этом поддомене связка `Custom Domain` + wildcard будет
+воевать: берите другое имя. Wildcard в DNS переигать нельзя, точная запись для
+нового имени нужна всегда.
+
+После привязки то же самое отвечает сам воркер, если попросить его probing-флагом:
+
+```
+curl -sS "https://chesstg.tgmg.workers.dev/api/health?probe=1"
+```
+
+Он сходит на `WEBAPP_URL/api/health` и, если тот вернёт 200 без маркера
+`"service":"pawn-vs-all"`, добавит `webapp_url_foreign_answer`: на адресе
+приложения сидит не игра. Флаг нужен, чтобы обычный опрос `health` не плодил
+подзапросы.
+
 6. **Проверка.** `curl https://game.<ваш-домен>/api/health` -> `warnings` без
-   `webapp_url_origin_mismatch` (значит `WEBAPP_URL` совпадает с доменом) и без
-   `webapp_on_workers_dev`. `curl -s https://game.<ваш-домен>/ | grep og:image` ->
+   `webapp_url_origin_mismatch` (значит `WEBAPP_URL` совпадает с доменом), без
+   `webapp_on_workers_dev` и без `webapp_url_foreign_answer` (значит по этому
+   адресу отвечает игра, а не прежний сайт зоны). `curl -s https://game.<ваш-домен>/ | grep og:image` ->
    новый хост. Старый адрес при этом обязан продолжать работать: он остаётся
    запасным, если у игрока фильтруют ваш домен или наоборот.
 
@@ -377,7 +406,7 @@ curl https://<worker>.workers.dev/api/health
 # {"ok":true,...}
 ```
 
-Если `health` вернул 503, значит не применены миграции или неверный `database_id`. Ответ `health` содержит поле `warnings` со списком того, что забыли настроить: `webapp_url_not_https`, `webapp_url_origin_mismatch`, `webapp_on_workers_dev`, `bot_token_missing`, `webhook_secret_missing`, `admin_secret_missing`, `adsgram_block_missing`, `dev_mode` и другие. Пустой массив значит, что всё на месте.
+Если `health` вернул 503, значит не применены миграции или неверный `database_id`. Ответ `health` содержит поле `warnings` со списком того, что забыли настроить: `webapp_url_not_https`, `webapp_url_origin_mismatch`, `webapp_on_workers_dev`, `webapp_url_foreign_answer`, `bot_token_missing`, `webhook_secret_missing`, `admin_secret_missing`, `adsgram_block_missing`, `dev_mode` и другие. Пустой массив значит, что всё на месте.
 
 ## 4. Telegram: Mini App и меню
 
@@ -728,6 +757,7 @@ npx wrangler rollback <deployment-id>
 | `assets.directory ... does not exist: .../dist` при сборке в панели | В Workers Builds не указана команда сборки. Поставьте `npm run build` либо деплой-команду `npm run deploy`. |
 | `health` отдаёт `dev_mode` в `warnings` | В `wrangler.jsonc` остался `DEV_MODE: "true"`. Для продакшена нужно `false` и повторный деплой. |
 | `webapp_url_origin_mismatch` | `WEBAPP_URL` не совпадает с доменом воркера. Ссылки в сообщениях бота будут вести не туда. |
+| `webapp_url_foreign_answer` | По `WEBAPP_URL` отвечает не игра: 200 без маркера `service`. Обычно значит, что поддомен занят прежним сайтом зоны (wildcard в DNS или чужой маршрут), а привязка `Custom Domain` запрос не перехватывает. Возьмите другое имя и проверьте его до привязки, см. шаг 1 переезда. Проверяется `?probe=1`. |
 | `webapp_on_workers_dev` | Игра живёт на `*.workers.dev`. Cloudflare считает этот адрес тестовым: у части провайдеров и фильтрующих DNS он не резолвится, а автоматические клиенты получают 1010 до входа в воркер. Перед публичным релизом нужен привязанный домен. |
 | Таймаут соединения с доменом (`ERR_CONNECTION_TIMED_OUT`) по http и по https | До воркера запрос не доходит: проверьте другой сетью (мобильный интернет), затем `Test-NetConnection <домен> -Port 443` и `curl.exe -4` против `curl.exe -6`. Если `-4` отвечает, а `-6` висит, у провайдера сломан IPv6, отключите его в свойствах адаптера. В Яндексе дополнительно выключите защитную сеть и безопасный DNS в `browser://protect`. На `workers.dev` такое случается чаще, чем на привязанном домене. |
 | Пустая страница на `/` | Не собран `dist/`; запусти `npm run build` и задеплой. |

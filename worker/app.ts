@@ -273,6 +273,36 @@ async function sessionBody(env: WorkerEnv, authCtx: AppEnv['Variables']['auth'],
   };
 }
 
+/**
+ * Отвечает ли адрес приложения нашей же игрой. Проверка нужна ровно одна:
+ * привязка домена выглядит успешной (имя Active, сертификат выпущен), а запрос
+ * уходит на старый сайт, если имя уже занято wildcard-записью или чужим маршрутом.
+ * Маркер берём из `/api/health`: воркер добавляет `service` в ответ на всех ветках,
+ * включая 503, поэтому отсутствие маркера при HTTP 200 означает «там сидит кто-то
+ * другой», а не «у нас ошибка».
+ */
+const APP_MARKER = '"service":"pawn-vs-all"';
+
+async function probeAppAnswer(webappUrl: string): Promise<'self' | 'foreign' | 'unknown'> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const response = await Promise.race([
+      fetch(`${webappUrl}/api/health`, { redirect: 'follow' }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('probe_timeout')), 2500);
+      }),
+    ]);
+    if (!response.ok) return 'unknown';
+    return (await response.text()).includes(APP_MARKER) ? 'self' : 'foreign';
+  } catch {
+    // DNS, TLS, 1014, таймаут: проба не отвечает, молчим. Иначе health начал бы
+    // пугать предупреждениями всякий раз, когда сам адрес недоступен по сети.
+    return 'unknown';
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 app.get('/api/health', async (c) => {
   const origin = new URL(c.req.url).origin;
 
@@ -298,6 +328,13 @@ app.get('/api/health', async (c) => {
       // игроков увидит не игру, а страницу «веб-адрес недоступен».
       if (webappHost === 'workers.dev' || webappHost.endsWith('.workers.dev')) {
         warnings.push('webapp_on_workers_dev');
+      }
+      // Проба - подзапрос наружу, поэтому только по явному флагу:
+      // curl 'https://<адрес>/api/health?probe=1'. Без флага health остаётся
+      // дешёвым и не зависит от того, отвечает ли адрес приложения сам себе.
+      if (c.req.query('probe') === '1' && webappUrl.startsWith('https://')) {
+        const answer = await probeAppAnswer(webappUrl);
+        if (answer === 'foreign') warnings.push('webapp_url_foreign_answer');
       }
     } catch {
       warnings.push('webapp_url_invalid');

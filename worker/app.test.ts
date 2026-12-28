@@ -655,6 +655,41 @@ describe('health: адрес приложения', () => {
     expect(body.host).toBe('pop-utka.app');
     expect(body.origin).toBe('https://game.pop-utka.app');
   });
+
+  /**
+   * Классическая ловушка переезда: имя уже занято старым сайтом зоны (wildcard в
+   * DNS или чужой маршрут), привязка при этом выглядит успешной, а `/api/health`
+   * на новом адресе честно отвечает 200 - только чужим телом. По коду статуса это
+   * неразличимо, поэтому проба сравнивает содержимое.
+   */
+  async function probeWith(body: string) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } })),
+    );
+    const response = await app.fetch(
+      new Request('https://pop-utka.app/api/health?probe=1'),
+      env({ tables: full }, { ...configured, WEBAPP_URL: 'https://pop-utka.app' }),
+    );
+    return ((await response.json()) as HealthBody).warnings;
+  }
+
+  it('проба считает адрес своим, если отвечает игра', async () => {
+    const warnings = await probeWith('{"ok":true,"service":"pawn-vs-all","build":50}');
+    expect(warnings).not.toContain('webapp_url_foreign_answer');
+  });
+
+  it('проба замечает чужой сервис на адресе приложения', async () => {
+    const warnings = await probeWith('{"ok":true,"time":"2026-12-28T10:35:56.901Z"}');
+    expect(warnings).toContain('webapp_url_foreign_answer');
+  });
+
+  it('без probe=1 наружу не ходит', async () => {
+    const spy = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', spy);
+    await health({ tables: full }, { WEBAPP_URL: 'https://pop-utka.app' });
+    expect(spy).not.toHaveBeenCalled();
+  });
 });
 
 describe('вебхук: апдейты незнакомых типов', () => {
