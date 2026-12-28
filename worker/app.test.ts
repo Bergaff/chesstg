@@ -629,6 +629,16 @@ describe('данные Telegram', () => {
   });
 });
 
+describe('health: адрес приложения', () => {
+  it('помечает workers.dev как непродакшный адрес', async () => {
+    const shared = await health({ tables: full }, { WEBAPP_URL: 'https://chesstg.tgmg.workers.dev' });
+    expect(shared.body.warnings).toContain('webapp_on_workers_dev');
+
+    const own = await health({ tables: full }, { WEBAPP_URL: 'https://pawn.test' });
+    expect(own.body.warnings).not.toContain('webapp_on_workers_dev');
+  });
+});
+
 describe('вебхук: апдейты незнакомых типов', () => {
   /**
    * Bot API 10.4 принесла `widget_query` и `shared_widget_query`, а `setWebhook`

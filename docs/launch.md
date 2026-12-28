@@ -28,7 +28,8 @@ curl -s https://chesstg.tgmg.workers.dev/api/health
 
 `warnings` - это и есть список того, что не настроено: `adsgram_block_missing`,
 `bot_token_missing`, `webhook_secret_missing`, `admin_secret_missing`,
-`session_secret_missing`, `webapp_url_origin_mismatch`, `dev_mode`.
+`session_secret_missing`, `webapp_url_origin_mismatch`, `webapp_on_workers_dev`,
+`dev_mode`.
 
 ## 1. Выкат
 
@@ -37,7 +38,7 @@ curl -s https://chesstg.tgmg.workers.dev/api/health
    `docs/db-setup.sql` в консоли D1 на панели - он идемпотентный).
    Порядок именно такой: чтение профиля переживёт отсутствие колонок
    (`customSlotsOf` опирается и на старый `custom_paid`), а запись покупки - нет.
-3. **Номер сборки.** Поднять `version.json` на 1 (в этой ветке это 47). Админка показывает
+3. **Номер сборки.** Поднять `version.json` на 1 (в этой ветке это 48). Админка показывает
    «сборка N · воркер M»: без сверки номеров непонятно, что сейчас в бою. `version.json`
    - единственное, чем сборка вообще отличает релиз от релиза: коммит в боевую ветку
    деплоится сам, номер - нет.

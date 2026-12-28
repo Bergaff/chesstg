@@ -186,6 +186,9 @@ curl -I https://chesstg.tgmg.workers.dev/api/health
 # iPhone:  Настройки -> Wi-Fi -> DNS -> 1.1.1.1
 ```
 
+Тот же вывод виден с нашей стороны: `/api/health` отдаёт предупреждение
+`webapp_on_workers_dev`, пока `WEBAPP_URL` ссылается на тестовый домен Cloudflare.
+
 Три вывода. Если `nslookup ... 1.1.1.1` даёт адрес, а без него - нет, виноват их
 resolver. Если и с `1.1.1.1` пусто, а на мобильном интернете через тот же `1.1.1.1`
 работает - это сеть/Wi-Fi человека. Если не резолвится ни с чем, а у вас работает -
@@ -245,7 +248,7 @@ curl https://<worker>.workers.dev/api/health
 # {"ok":true,...}
 ```
 
-Если `health` вернул 503, значит не применены миграции или неверный `database_id`. Ответ `health` содержит поле `warnings` со списком того, что забыли настроить: `webapp_url_not_https`, `webapp_url_origin_mismatch`, `bot_token_missing`, `webhook_secret_missing`, `admin_secret_missing`, `adsgram_block_missing`, `dev_mode` и другие. Пустой массив значит, что всё на месте.
+Если `health` вернул 503, значит не применены миграции или неверный `database_id`. Ответ `health` содержит поле `warnings` со списком того, что забыли настроить: `webapp_url_not_https`, `webapp_url_origin_mismatch`, `webapp_on_workers_dev`, `bot_token_missing`, `webhook_secret_missing`, `admin_secret_missing`, `adsgram_block_missing`, `dev_mode` и другие. Пустой массив значит, что всё на месте.
 
 ## 4. Telegram: Mini App и меню
 
@@ -596,6 +599,7 @@ npx wrangler rollback <deployment-id>
 | `assets.directory ... does not exist: .../dist` при сборке в панели | В Workers Builds не указана команда сборки. Поставьте `npm run build` либо деплой-команду `npm run deploy`. |
 | `health` отдаёт `dev_mode` в `warnings` | В `wrangler.jsonc` остался `DEV_MODE: "true"`. Для продакшена нужно `false` и повторный деплой. |
 | `webapp_url_origin_mismatch` | `WEBAPP_URL` не совпадает с доменом воркера. Ссылки в сообщениях бота будут вести не туда. |
+| `webapp_on_workers_dev` | Игра живёт на `*.workers.dev`. Cloudflare считает этот адрес тестовым: у части провайдеров и фильтрующих DNS он не резолвится, а автоматические клиенты получают 1010 до входа в воркер. Перед публичным релизом нужен привязанный домен. |
 | Таймаут соединения с доменом (`ERR_CONNECTION_TIMED_OUT`) по http и по https | До воркера запрос не доходит: проверьте другой сетью (мобильный интернет), затем `Test-NetConnection <домен> -Port 443` и `curl.exe -4` против `curl.exe -6`. Если `-4` отвечает, а `-6` висит, у провайдера сломан IPv6, отключите его в свойствах адаптера. В Яндексе дополнительно выключите защитную сеть и безопасный DNS в `browser://protect`. На `workers.dev` такое случается чаще, чем на привязанном домене. |
 | Пустая страница на `/` | Не собран `dist/`; запусти `npm run build` и задеплой. |
 | Реклама не показывается | Не задан `ADSGRAM_BLOCK_ID`, блок отклонён модерацией или открыт браузер вместо Telegram. |

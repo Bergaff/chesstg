@@ -288,8 +288,17 @@ app.get('/api/health', async (c) => {
     warnings.push('webapp_url_not_https');
   } else {
     try {
+      const webappHost = new URL(webappUrl).hostname;
       // На локальном хосте совпадений не ищем: там адрес всегда свой.
       if (!isLocalOrigin(origin) && new URL(webappUrl).origin !== origin) warnings.push('webapp_url_origin_mismatch');
+      // Cloudflare считает *.workers.dev бесплатным тестовым адресом «для
+      // личных и хобби-проектов»: он выборочно не резолвится у провайдеров и
+      // фильтрующих DNS, а автоматические клиенты получают на нём 1010 ещё до
+      // входа в воркер. Для публичного релиза это точка отказа целиком: часть
+      // игроков увидит не игру, а страницу «веб-адрес недоступен».
+      if (webappHost === 'workers.dev' || webappHost.endsWith('.workers.dev')) {
+        warnings.push('webapp_on_workers_dev');
+      }
     } catch {
       warnings.push('webapp_url_invalid');
     }
