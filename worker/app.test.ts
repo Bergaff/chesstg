@@ -35,6 +35,8 @@ interface HealthBody {
   missing?: string[];
   warnings: string[];
   schemaVersion: number;
+  origin?: string;
+  host?: string;
   tables?: Record<string, boolean>;
   config: { botUsername: string };
 }
@@ -636,6 +638,22 @@ describe('health: адрес приложения', () => {
 
     const own = await health({ tables: full }, { WEBAPP_URL: 'https://pawn.test' });
     expect(own.body.warnings).not.toContain('webapp_on_workers_dev');
+  });
+
+  it('отдельно показывает имя из запроса и адрес, на который смотрит игра', async () => {
+    /**
+     * Если на зоне висит правило редиректа с условием «все поддомены», игровой
+     * адрес игрок не увидит: его вынесет на чужой сайт, и воркер получит запрос
+     * уже с другим хостом. `host` и `origin` в одном ответе позволяют отличить
+     * перехват именем от честного переезда одним curl.
+     */
+    const response = await app.fetch(
+      new Request('https://game.pop-utka.app/api/health', { headers: { Host: 'pop-utka.app' } }),
+      env({ tables: full }, { ...configured, WEBAPP_URL: 'https://game.pop-utka.app' }),
+    );
+    const body = (await response.json()) as HealthBody;
+    expect(body.host).toBe('pop-utka.app');
+    expect(body.origin).toBe('https://game.pop-utka.app');
   });
 });
 
